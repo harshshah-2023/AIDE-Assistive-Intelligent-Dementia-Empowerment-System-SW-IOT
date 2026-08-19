@@ -13,8 +13,21 @@ A full-stack IoT monitoring system that streams live vitals, motion and GPS tele
 
 ---
 
+## Demo
+
+<p align="center">
+  <img src="docs/media/oled-live-demo.gif" alt="ESP32 OLED display showing live MAX30100 heart rate and SpO2 readings" width="270">
+</p>
+
+<p align="center">
+  <em>The wearable's 0.96" OLED during a live capture — the MAX30100 acquires a fingertip and streams BPM and SpO₂, the same packet the dashboard consumes over Socket.IO.</em>
+</p>
+
+---
+
 ## Table of Contents
 
+- [Demo](#demo)
 - [Overview](#overview)
 - [System Architecture](#system-architecture)
 - [Data Flow](#data-flow)
@@ -195,6 +208,23 @@ The React app (`frontend/src/App.jsx`) is organized as a single-page clinical co
 ---
 
 ## Hardware
+
+### Assembled Prototype
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/hardware-breadboard-overview.jpg" alt="Full breadboard build with ESP32 and all four peripherals wired" width="100%"></td>
+    <td width="50%"><img src="docs/media/hardware-esp32-mpu6050.jpg" alt="ESP32 DevKit on the breadboard next to the MPU6050 module" width="100%"></td>
+  </tr>
+  <tr>
+    <td><em>Full build — ESP32 with the MAX30100, MPU6050, GPS and OLED on a shared breadboard.</em></td>
+    <td><em>ESP32 DevKit powered up, with the MPU6050 on its dedicated second I2C bus (GPIO25/26).</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/hardware-oled-max30100.jpg" alt="MAX30100 pulse oximeter and OLED display showing live MPU raw data" width="100%"></td>
+    <td valign="top"><br><em>The MAX30100 (IR LED lit) alongside the OLED rendering live MPU raw data — accelerometer axes and sensor temperature — straight from the firmware's <code>updateOled()</code> loop.</em></td>
+  </tr>
+</table>
 
 ### Power
 
