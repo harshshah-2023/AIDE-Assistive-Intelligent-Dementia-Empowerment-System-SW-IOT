@@ -28,6 +28,7 @@ A full-stack IoT monitoring system that streams live vitals, motion and GPS tele
 - [Testing the Pipeline](#testing-the-pipeline)
 - [Troubleshooting](#troubleshooting)
 - [Roadmap](#roadmap)
+- [Contributors](#contributors)
 - [License](#license)
 
 ---
@@ -489,6 +490,15 @@ Expect a JSON body with `hasDementia`, `dementiaProb`, `noDementiaProb` and `con
 - [ ] Persist telemetry history server-side (currently only the latest reading is kept in memory backend-side; `PatientHistory.jsx` accumulates its own client-side session buffer over the socket instead)
 - [ ] Add authentication for the clinician-facing dashboard
 - [ ] Re-export `dementia_model_clinical.pkl` under the currently-installed XGBoost/scikit-learn versions to clear the `InconsistentVersionWarning` / serialization warning logged at load time
+
+---
+
+## Contributors
+
+Built as a two-person Software/Systems Engineering project:
+
+- **Harsh Shah** — [@harshshah-2023](https://github.com/harshshah-2023)
+- **Aditi Bhoir** — [@Aditibhoir](https://github.com/Aditibhoir)
 
 ---
 
