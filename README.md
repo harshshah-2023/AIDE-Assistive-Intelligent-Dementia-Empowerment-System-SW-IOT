@@ -433,9 +433,13 @@ Socket.IO event: **`sensor:data`** — emitted on every new reading, regardless 
   "latitude": 19.076, "longitude": 72.8777,
   "satellites": 6, "gpsChars": 1560,
   "gpsFixStatus": "FIX",
+  "oledOk": true, "maxOk": true, "mpuOk": true, "gpsOk": true,
+  "source": "ESP32_WIFI",
   "deviceTime": "2026-05-17T10:00:00Z"
 }
 ```
+
+`oledOk` / `maxOk` / `mpuOk` / `gpsOk` are the firmware's peripheral health flags, shown on the dashboard's **Signal Quality** tab. The firmware sets the first three from each module's `begin()` result at boot; `gpsOk` tracks whether NMEA characters are still arriving (a NEO-6M streams continuously even without a fix, so a 5s silence means the module is unplugged rather than still searching). The backend also accepts `1`/`0` and `"true"`/`"false"`, and stores `null` when a flag is absent — an older payload without them renders as "Check" rather than a false "OK". `source` labels the transport and falls back to the serial reader's `transport` field.
 
 ### Not yet implemented
 

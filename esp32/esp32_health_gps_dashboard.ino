@@ -56,6 +56,13 @@ int satellites = 0;
 unsigned long gpsChars = 0;
 String gpsFixStatus = "NO_FIX";
 
+// Peripheral health, reported to the dashboard so the Signal Quality tab can
+// flag a module that failed to initialize or stopped responding.
+bool oledOk = false;
+bool maxOk = false;
+bool mpuOk = false;
+bool gpsOk = false;
+
 unsigned long lastSendMs = 0;
 unsigned long lastOledMs = 0;
 unsigned long lastMpuMs = 0;
@@ -63,6 +70,13 @@ unsigned long lastMpuMs = 0;
 const unsigned long SEND_INTERVAL_MS = 2000;
 const unsigned long OLED_INTERVAL_MS = 700;
 const unsigned long MPU_INTERVAL_MS = 200;
+
+// A NEO-6M streams NMEA continuously even without a fix, so a gap this long
+// means the module is unplugged or dead rather than merely still searching.
+const unsigned long GPS_SILENCE_TIMEOUT_MS = 5000;
+
+unsigned long lastGpsCharCount = 0;
+unsigned long lastGpsDataMs = 0;
 
 void onBeatDetected() {
   Serial.println("Beat detected");
@@ -160,6 +174,13 @@ void updateGps() {
   gpsChars = gps.charsProcessed();
   satellites = gps.satellites.isValid() ? gps.satellites.value() : 0;
 
+  if (gpsChars > lastGpsCharCount) {
+    lastGpsCharCount = gpsChars;
+    lastGpsDataMs = millis();
+  }
+
+  gpsOk = lastGpsDataMs > 0 && (millis() - lastGpsDataMs) < GPS_SILENCE_TIMEOUT_MS;
+
   if (gps.location.isValid()) {
     latitude = gps.location.lat();
     longitude = gps.location.lng();
@@ -200,7 +221,7 @@ void sendDataToBackend() {
   http.begin(SERVER_URL);
   http.addHeader("Content-Type", "application/json");
 
-  StaticJsonDocument<512> doc;
+  StaticJsonDocument<768> doc;
   doc["bpm"] = bpm;
   doc["spo2"] = spo2;
   doc["ax"] = ax;
@@ -215,6 +236,12 @@ void sendDataToBackend() {
   doc["satellites"] = satellites;
   doc["gpsChars"] = gpsChars;
   doc["gpsFixStatus"] = gpsFixStatus;
+
+  doc["oledOk"] = oledOk;
+  doc["maxOk"] = maxOk;
+  doc["mpuOk"] = mpuOk;
+  doc["gpsOk"] = gpsOk;
+  doc["source"] = "ESP32_WIFI";
 
   String deviceTime = buildDeviceTime();
   if (deviceTime.length() > 0) {
@@ -239,6 +266,8 @@ void sendDataToBackend() {
 }
 
 void updateOled() {
+  if (!oledOk) return;
+
   display.clearDisplay();
   display.setTextColor(SSD1306_WHITE);
   display.setTextSize(1);
@@ -285,7 +314,9 @@ void setup() {
   Wire.begin(I2C_MAIN_SDA, I2C_MAIN_SCL);
   Wire.setClock(100000);
 
-  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+  oledOk = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+
+  if (!oledOk) {
     Serial.println("OLED initialization failed");
   } else {
     display.clearDisplay();
@@ -296,7 +327,9 @@ void setup() {
     display.display();
   }
 
-  if (!pox.begin()) {
+  maxOk = pox.begin();
+
+  if (!maxOk) {
     Serial.println("MAX30100 initialization failed");
   } else {
     Serial.println("MAX30100 initialized");
@@ -304,7 +337,7 @@ void setup() {
     pox.setOnBeatDetectedCallback(onBeatDetected);
   }
 
-  initMpuRaw();
+  mpuOk = initMpuRaw();
 
   GPSSerial.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
   Serial.println("GPS UART started");
