@@ -24,3 +24,10 @@ Thumbs.db
 *.ino.elf
 *.ino.bin
 build/
+
+# Python / ML service
+DementiaDetectionApp-main/.venv/
+**/.venv/
+__pycache__/
+*.pyc
+*.pyo

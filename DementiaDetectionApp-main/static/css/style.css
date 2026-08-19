@@ -1,0 +1,107 @@
+/* General body style */
+body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, #74ebd5, #ACB6E5);
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+}
+
+/* Container for forms and results */
+.container {
+    background-color: #7b4848cc;
+    padding: 40px 50px;
+    border-radius: 15px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    width: 450px;
+    max-width: 90%;
+    text-align: center;
+}
+
+/* Heading style */
+h1 {
+    font-size: 28px;
+    margin-bottom: 25px;
+    color: #333;
+}
+
+/* Form elements */
+form label {
+    display: block;
+    margin: 12px 0 6px;
+    font-weight: 600;
+    text-align: left;
+}
+
+input[type="number"], select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 16px;
+    box-sizing: border-box;
+}
+
+/* Button */
+button {
+    margin-top: 25px;
+    background-color: #3498db;
+    color: white;
+    border: none;
+    padding: 12px 25px;
+    font-size: 16px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+button:hover {
+    background-color: #2980b9;
+    transform: scale(1.05);
+}
+
+/* Result page container */
+.result-container {
+    background-color: #ffffffcc;
+    padding: 40px 50px;
+    border-radius: 15px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    width: 500px;
+    max-width: 90%;
+    text-align: center;
+}
+
+/* Result text */
+.positive {
+    color: #e74c3c;
+    font-weight: bold;
+    font-size: 20px;
+    margin-top: 20px;
+}
+
+.negative {
+    color: #27ae60;
+    font-weight: bold;
+    font-size: 20px;
+    margin-top: 20px;
+}
+
+/* Back link */
+a {
+    display: inline-block;
+    margin-top: 25px;
+    text-decoration: none;
+    color: #fff;
+    background-color: #3498db;
+    padding: 12px 25px;
+    border-radius: 10px;
+    transition: all 0.3s ease;
+}
+
+a:hover {
+    background-color: #2980b9;
+    transform: scale(1.05);
+}

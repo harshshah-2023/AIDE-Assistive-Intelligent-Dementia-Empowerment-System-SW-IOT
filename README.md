@@ -80,18 +80,21 @@ flowchart LR
         SOCKC --> UI
     end
 
-    subgraph ML["ML Inference Service (separate repository)"]
-        PRED["Dementia Risk Model\nPOST /api/predict"]
+    subgraph ML["ML Service (DementiaDetectionApp-main, run separately)"]
+        PRED["Flask API\nPOST /api/predict\nXGBoost model + RobustScaler"]
     end
 
     FW -- "WiFi HTTP POST" --> HTTP
     FW -- "USB / Serial JSON" --> SER
     SOCK -- "WebSocket push" --> SOCKC
     UI -- "GET /api/latest (initial load)" --> HTTP
-    UI -- "Patient risk form" --> PRED
+    UI -- "Patient risk form" --> HTTP
+    HTTP -- "proxied POST /api/predict" --> PRED
 ```
 
 The backend accepts telemetry from **either** transport at the same time: the ESP32 firmware currently sends over WiFi (`HTTPClient.POST`) to `/api/sensor-data`, while the backend also listens on a configurable COM port for line-delimited JSON — useful when the device is tethered over USB during development or WiFi is unavailable. Both paths converge on the same `sensorService`, so the frontend never needs to know which transport delivered a given reading.
+
+The frontend never talks to the ML service directly — it only ever calls the Node backend's `/api/predict`, which proxies the request to the Flask service (`ML_SERVICE_URL`/`ML_PREDICT_PATH`) and forwards the response back unchanged. This keeps CORS, timeouts and error handling in one place.
 
 ---
 
@@ -158,10 +161,18 @@ esp32_health_gps_dashboard/
 ├── esp32/
 │   └── esp32_health_gps_dashboard.ino   Arduino firmware (sensors + WiFi POST)
 │
+├── DementiaDetectionApp-main/     Flask ML service (run as its own process, port 8000)
+│   ├── app.py                     JSON API: /api/predict, /api/health, /api/model-info
+│   ├── dementia_model_clinical.pkl  Trained XGBoost classifier (94.65% accuracy)
+│   ├── scaler_clinical.pkl        RobustScaler fit on the 42 engineered features
+│   ├── dementia_model_prod.py     Training pipeline that produced the .pkl files above
+│   ├── model_evaluation_results.json  Metrics for the trained model
+│   └── requirements.txt
+│
 └── README.md
 ```
 
-> **Note:** the dementia-risk ML model itself is maintained in a **separate repository** and is intentionally out of scope here — this project only defines and consumes the `POST /api/predict` contract described [below](#machine-learning-integration).
+> **Note:** `DementiaDetectionApp-main/` is a standalone Flask service, not part of the Node/React app — it must be started as its own process (see [Getting Started](#getting-started)). The Node backend only knows how to reach it as an HTTP peer via `ML_SERVICE_URL`.
 
 ---
 
@@ -239,6 +250,7 @@ Do not use `Adafruit_MPU6050` — this project's chip fails its identity check a
 ### Prerequisites
 
 - Node.js 18+ and npm
+- Python 3.10+ (for the ML service)
 - Arduino IDE (or PlatformIO) with the ESP32 board package installed
 - The four sensor modules wired per [Hardware](#hardware)
 - Backend and ESP32 on the **same WiFi network** (for the WiFi transport), or a USB cable (for the serial transport)
@@ -264,7 +276,19 @@ npm run dev
 
 Runs at `http://localhost:5173`. Set `VITE_API_BASE_URL` (see below) if the backend isn't on `localhost:5000`.
 
-### 3. ESP32 Firmware
+### 3. ML Service (Risk Assessment tab)
+
+```bash
+cd DementiaDetectionApp-main
+python -m venv .venv
+.venv\Scripts\activate        # Windows; use `source .venv/bin/activate` on macOS/Linux
+pip install -r requirements.txt
+python app.py
+```
+
+Runs at `http://localhost:8000`. Loads `dementia_model_clinical.pkl` (XGBoost) and `scaler_clinical.pkl` (RobustScaler) and serves `POST /api/predict`. The Node backend proxies to it — if this isn't running, the Risk Assessment tab still works but returns a clear "could not reach ML service" error instead of a raw 404. Override the port with the `ML_PORT` env var if 8000 is taken (and update `ML_SERVICE_URL` in `backend/.env` to match).
+
+### 4. ESP32 Firmware
 
 Open `esp32/esp32_health_gps_dashboard.ino` in the Arduino IDE and update:
 
@@ -288,6 +312,16 @@ Find your laptop's IPv4 address with `ipconfig` (Windows) — the ESP32 cannot r
 | `FRONTEND_ORIGIN` | `http://localhost:5173` | Allowed CORS origin for the dashboard |
 | `SERIAL_PORT` | `COM5` | COM port to read USB telemetry from |
 | `SERIAL_BAUD` | `115200` | Serial baud rate, must match the ESP32 sketch |
+| `ML_SERVICE_URL` | `http://localhost:8000` | Base URL of the `DementiaDetectionApp-main` Flask service |
+| `ML_PREDICT_PATH` | `/api/predict` | Path appended to `ML_SERVICE_URL` for the proxy request |
+| `ML_TIMEOUT_MS` | `10000` | Abort the proxied request if the ML service doesn't respond in time |
+
+**`DementiaDetectionApp-main` (process env, optional)**
+
+| Variable | Default | Description |
+|---|---|---|
+| `ML_HOST` | `127.0.0.1` | Interface the Flask dev server binds to |
+| `ML_PORT` | `8000` | Port the Flask dev server listens on — **must not be 5000**, that's the Node backend |
 
 **`frontend` (Vite env)**
 
@@ -299,13 +333,16 @@ Find your laptop's IPv4 address with `ipconfig` (Windows) — the ESP32 cannot r
 
 ## API Reference
 
-### Implemented (`backend/src/routes/sensorRoutes.js`, `server.js`)
+### Implemented
 
-| Method | Endpoint | Description |
-|---|---|---|
-| `GET` | `/health` | Service liveness check |
-| `POST` | `/api/sensor-data` | Ingest one telemetry reading from the ESP32 (WiFi transport) |
-| `GET` | `/api/latest` | Fetch the most recent stored reading (used on dashboard load) |
+| Method | Endpoint | Source | Description |
+|---|---|---|---|
+| `GET` | `/health` | `server.js` | Service liveness check |
+| `POST` | `/api/sensor-data` | `sensorRoutes.js` | Ingest one telemetry reading from the ESP32 (WiFi transport) |
+| `GET` | `/api/latest` | `sensorRoutes.js` | Fetch the most recent stored reading (used on dashboard load) |
+| `POST` | `/api/predict` | `predictRoutes.js` | Proxies the clinical intake form to the ML service and returns its response verbatim |
+| `POST` | `/api/oled-message` | `oledRoutes.js` | Store the latest message queued for the wearable's OLED screen |
+| `GET` | `/api/oled-message/latest` | `oledRoutes.js` | ESP32 (or anyone) polls this for the latest queued OLED message |
 
 Socket.IO event: **`sensor:data`** — emitted on every new reading, regardless of transport.
 
@@ -324,21 +361,21 @@ Socket.IO event: **`sensor:data`** — emitted on every new reading, regardless 
 }
 ```
 
-### Expected by the frontend, not yet implemented in this backend
-
-These are called from the React app but require corresponding backend routes to function:
+### Not yet implemented
 
 | Method | Endpoint | Caller | Purpose |
 |---|---|---|---|
-| `POST` | `/api/predict` | `DementiaAssessment.jsx` | Runs the clinical intake form through the ML risk model |
-| `POST` | `/api/oled-message` | `OledMessagePanel.jsx` | Queues a message for the wearable's OLED screen |
-| `GET` | `/api/oled-message/latest` | ESP32 firmware (planned) | ESP32 polls for the latest queued OLED message |
+| — | ESP32 polling `GET /api/oled-message/latest` | ESP32 firmware | The route exists, but `esp32_health_gps_dashboard.ino` doesn't poll it yet — OLED remote messaging currently only works through the dashboard's own preview, not the physical display |
 
 ---
 
 ## Machine Learning Integration
 
-The **Risk Assessment** tab (`DementiaAssessment.jsx`) collects a 31-field clinical intake — demographics, lifestyle, medical history, vitals/labs and cognitive/functional scores — and submits it as a flattened, all-numeric JSON body to `POST {VITE_API_BASE_URL}/api/predict`:
+The **Risk Assessment** tab (`DementiaAssessment.jsx`) collects a 32-field clinical intake — demographics, lifestyle, medical history, vitals/labs and cognitive/functional scores — and submits it as a flattened, all-numeric JSON body to `POST {VITE_API_BASE_URL}/api/predict`, which the Node backend proxies unchanged to the Flask ML service in `DementiaDetectionApp-main/`.
+
+**Model:** an `XGBClassifier` trained in `dementia_model_prod.py` on `symptom_dataset.csv`, selected as the best of four candidates (XGBoost/RandomForest/GradientBoosting/LogisticRegression) by mean AUC-ROC + sensitivity. The 32 raw fields are expanded to 42 features by `engineer_clinical_features()` (cardiovascular/metabolic/lifestyle risk scores, MMSE-derived cognitive decline score, pulse pressure, etc.), scaled with a `RobustScaler`, and classified. Reported metrics (`model_evaluation_results.json`): **94.65% accuracy, 0.943 AUC-ROC, 92.76% sensitivity, 95.68% specificity**.
+
+Request body:
 
 ```json
 {
@@ -367,7 +404,7 @@ Expected response shape:
 }
 ```
 
-The model that serves this endpoint is developed and versioned in a **separate repository** and is intentionally excluded from this codebase. To integrate it, stand up an inference service (or add a route in this backend) that implements the contract above and point `VITE_API_BASE_URL` at it.
+Run the model with the [ML Service setup](#3-ml-service-risk-assessment-tab) above. If it isn't running, the tab still submits normally but surfaces a clear error (`Could not reach ML service at http://localhost:8000/api/predict. Is it running?`) instead of a silent failure.
 
 ---
 
@@ -398,7 +435,34 @@ curl http://localhost:5000/api/latest
 
 The Overview tab should update within a second via the Socket.IO push.
 
-**Recommended order:** start backend → send curl payload → open frontend and confirm live data → flash ESP32 with the correct WiFi/IP → watch Serial Monitor → confirm live dashboard updates from the real device.
+Smoke-test the OLED message queue:
+
+```bash
+curl -X POST http://localhost:5000/api/oled-message \
+  -H "Content-Type: application/json" \
+  -d '{"message":"Patient Alert","priority":"WARNING","durationSeconds":10}'
+
+curl http://localhost:5000/api/oled-message/latest
+```
+
+Smoke-test the ML proxy (with the Flask service from [step 3](#3-ml-service-risk-assessment-tab) running):
+
+```bash
+curl -X POST http://localhost:5000/api/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+    "Age":72,"Gender":1,"Ethnicity":0,"EducationLevel":2,"BMI":26.5,
+    "Smoking":0,"AlcoholConsumption":0.2,"PhysicalActivity":0.6,"DietQuality":0.7,"SleepQuality":0.65,
+    "FamilyHistoryAlzheimers":1,"CardiovascularDisease":0,"Diabetes":0,"Depression":0,"HeadInjury":0,"Hypertension":1,
+    "SystolicBP":130,"DiastolicBP":80,"CholesterolTotal":200,"CholesterolLDL":120,"CholesterolHDL":55,"CholesterolTriglycerides":150,
+    "MMSE":27,"FunctionalAssessment":0.8,"ADL":0.85,"MemoryComplaints":0,"BehavioralProblems":0,"Confusion":0,
+    "Disorientation":0,"PersonalityChanges":0,"DifficultyCompletingTasks":0,"Forgetfulness":1
+  }'
+```
+
+Expect a JSON body with `hasDementia`, `dementiaProb`, `noDementiaProb` and `confidence`.
+
+**Recommended order:** start the ML service → start backend → start frontend → send curl payloads above → open the dashboard and confirm live data + a working Risk Assessment submission → flash ESP32 with the correct WiFi/IP → watch Serial Monitor → confirm live dashboard updates from the real device.
 
 ---
 
@@ -413,15 +477,18 @@ The Overview tab should update within a second via the Socket.IO push.
 | MAX30100 reads 0 | Finger placed firmly and still on the sensor; stable power supply; ensure `pox.update()` runs every loop iteration |
 | CORS errors | Backend already enables CORS for `FRONTEND_ORIGIN` — make sure it matches the frontend's actual URL |
 | Backend can't open the serial port | Close the Arduino Serial Monitor/Plotter (only one process can hold the COM port); verify `SERIAL_PORT` in `.env` matches Device Manager |
+| Risk Assessment tab shows "Could not reach ML service" | The Flask app (`DementiaDetectionApp-main`) isn't running, or `ML_SERVICE_URL`/`ML_PORT` don't match — start it with `python app.py` and confirm `curl http://localhost:8000/api/health` returns `"model_loaded": true` |
+| ML service crashes immediately on Windows with `UnicodeEncodeError` | Fixed by reconfiguring stdout/stderr to UTF-8 at the top of `app.py` — if you still hit this, your Python build predates `TextIOWrapper.reconfigure` (need 3.7+) |
+| `ModuleNotFoundError: No module named 'xgboost'` when starting the ML service | `pip install -r requirements.txt` — `xgboost` is required to unpickle `dementia_model_clinical.pkl` |
 
 ---
 
 ## Roadmap
 
-- [ ] Implement `POST /api/predict`, `POST /api/oled-message` and `GET /api/oled-message/latest` in the backend (or wire to the separate ML repository)
-- [ ] Persist telemetry history (currently only the latest reading is kept in memory) to power the Patient History tab
+- [ ] Have the ESP32 firmware poll `GET /api/oled-message/latest` so OLED remote messaging reaches the physical display, not just the dashboard preview
+- [ ] Persist telemetry history server-side (currently only the latest reading is kept in memory backend-side; `PatientHistory.jsx` accumulates its own client-side session buffer over the socket instead)
 - [ ] Add authentication for the clinician-facing dashboard
-- [ ] Fix `MotionCard.jsx` / `PatientHistory.jsx`, which currently render duplicated OLED-panel markup instead of their intended views
+- [ ] Re-export `dementia_model_clinical.pkl` under the currently-installed XGBoost/scikit-learn versions to clear the `InconsistentVersionWarning` / serialization warning logged at load time
 
 ---
 

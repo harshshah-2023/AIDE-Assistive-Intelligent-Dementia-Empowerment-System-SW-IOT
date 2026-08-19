@@ -11,6 +11,8 @@ const { SerialPort } = require("serialport");
 const { ReadlineParser } = require("@serialport/parser-readline");
 
 const sensorRoutes = require("./routes/sensorRoutes");
+const oledRoutes = require("./routes/oledRoutes");
+const predictRoutes = require("./routes/predictRoutes");
 const sensorService = require("./services/sensorService");
 const { initSocket, broadcastSensorData } = require("./sockets/socketManager");
 
@@ -134,6 +136,8 @@ app.get("/health", (req, res) => {
 });
 
 app.use("/api", sensorRoutes);
+app.use("/api", oledRoutes);
+app.use("/api", predictRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

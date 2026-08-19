@@ -253,12 +253,16 @@ export default function DementiaAssessment() {
     setFormData((prev) => ({ ...prev, [key]: val }));
   }
 
+  function isFilled(v) {
+    return v !== "" && v !== null && v !== undefined;
+  }
+
   function validate() {
-    for (const f of section.fields) {
-      const v = formData[f.key];
-      if (v === "" || v === null || v === undefined) return false;
-    }
-    return true;
+    return section.fields.every((f) => isFilled(formData[f.key]));
+  }
+
+  function validateAll() {
+    return SECTIONS.every((s) => s.fields.every((f) => isFilled(formData[f.key])));
   }
 
   async function submit() {
@@ -371,7 +375,7 @@ export default function DementiaAssessment() {
                 <ChevronRight className="h-4 w-4" />
               </button>
             ) : (
-              <button onClick={submit} disabled={loading || !validate()} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
+              <button onClick={submit} disabled={loading || !validateAll()} title={!validateAll() ? "Fill in every section before running the assessment" : undefined} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40">
                 {loading ? <><Loader2 className="h-4 w-4 animate-spin" /> Analysing…</> : <><Brain className="h-4 w-4" /> Run Assessment</>}
               </button>
             )}
