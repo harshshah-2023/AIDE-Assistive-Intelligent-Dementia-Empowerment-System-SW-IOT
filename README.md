@@ -16,11 +16,19 @@ A full-stack IoT monitoring system that streams live vitals, motion and GPS tele
 ## Demo
 
 <p align="center">
-  <img src="docs/media/oled-live-demo.gif" alt="ESP32 OLED display showing live MAX30100 heart rate and SpO2 readings" width="270">
+  <img src="docs/media/dashboard-overview.jpg" alt="Clinical dashboard overview showing live heart rate, SpO2, movement and GPS telemetry" width="100%">
 </p>
 
 <p align="center">
-  <em>The wearable's 0.96" OLED during a live capture — the MAX30100 acquires a fingertip and streams BPM and SpO₂, the same packet the dashboard consumes over Socket.IO.</em>
+  <em>The clinician console with a live ESP32 stream — vitals, movement resultants, GPS fix and signal-confidence bars, pushed over Socket.IO.</em>
+</p>
+
+<p align="center">
+  <img src="docs/media/oled-live-demo.gif" alt="ESP32 OLED display showing live MAX30100 heart rate and SpO2 readings" width="260">
+</p>
+
+<p align="center">
+  <em>The other end of the pipeline — the wearable's 0.96" OLED as the MAX30100 acquires a fingertip and reports BPM and SpO₂.</em>
 </p>
 
 ---
@@ -204,6 +212,43 @@ The React app (`frontend/src/App.jsx`) is organized as a single-page clinical co
 | **Patient History** | Historical readings/assessments view for longitudinal review |
 | **Risk Assessment** | Multi-section clinical intake form (demographics, lifestyle, medical history, vitals/labs, cognitive/functional) submitted to the ML prediction endpoint |
 | **Telemetry Logs** | Raw JSON packet and the frontend's derived view-model, for debugging/demos |
+
+### Screens
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/dashboard-signal-quality.jpg" alt="Signal Quality tab" width="100%"></td>
+    <td width="50%"><img src="docs/media/dashboard-mobility.jpg" alt="Mobility tab" width="100%"></td>
+  </tr>
+  <tr>
+    <td><em><b>Signal Quality</b> — per-channel confidence scores, peripheral health flags and a raw-to-meaning interpretation table.</em></td>
+    <td><em><b>Mobility</b> — acceleration/gyroscope resultants, estimated posture tilt and per-axis distribution bars.</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/dashboard-pipeline.jpg" alt="Data Pipeline tab" width="100%"></td>
+    <td><img src="docs/media/dashboard-oled-control.jpg" alt="OLED Control tab" width="100%"></td>
+  </tr>
+  <tr>
+    <td><em><b>Data Pipeline</b> — the live path from firmware to UI, stage by stage, with runtime diagnostics.</em></td>
+    <td><em><b>OLED Control</b> — compose a priority-tagged message for the wearable, with a preview of the 0.96" display.</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/dashboard-patient-history.jpg" alt="Patient History tab" width="100%"></td>
+    <td><img src="docs/media/dashboard-telemetry-logs.jpg" alt="Telemetry Logs tab" width="100%"></td>
+  </tr>
+  <tr>
+    <td><em><b>Patient History</b> — a rolling session log of the last 50 packets, newest first.</em></td>
+    <td><em><b>Telemetry Logs</b> — the raw JSON packet beside the frontend's derived view-model.</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/dashboard-risk-assessment-form.jpg" alt="Risk Assessment intake form" width="100%"></td>
+    <td><img src="docs/media/dashboard-risk-assessment-result.jpg" alt="Risk Assessment result" width="100%"></td>
+  </tr>
+  <tr>
+    <td><em><b>Risk Assessment</b> — the 32-field clinical intake, split into five guided sections.</em></td>
+    <td><em><b>Risk Assessment result</b> — live output from the XGBoost model, with probabilities and a clinical risk band.</em></td>
+  </tr>
+</table>
 
 ---
 
